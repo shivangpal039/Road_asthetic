@@ -10,6 +10,8 @@ const userSchema = new mongoose.Schema(
       unique: true,
       trim: true,
       lowercase: true,
+      minlength: 3,
+      maxlength: 30,
     },
 
     email: {
@@ -18,23 +20,26 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      match: [/^\S+@\S+\.\S+$/, "Please enter a valid email"],
     },
 
     password: {
       type: String,
       required: true,
       minlength: 8,
+      select: false, // important: hide password in queries
     },
 
     fullName: {
       firstName: {
         type: String,
         required: true,
+        trim: true,
       },
-
       lastName: {
         type: String,
         required: true,
+        trim: true,
       },
     },
 
@@ -42,6 +47,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       unique: true,
+      match: [/^[6-9]\d{9}$/, "Invalid mobile number"],
     },
 
     role: {
@@ -55,15 +61,14 @@ const userSchema = new mongoose.Schema(
       default: 0,
     },
 
-    badges: [
-      {
-        type: String,
-      },
-    ],
+    badges: {
+      type: [String],
+      default: [],
+    },
 
     avatar: {
       type: String,
-      default: "",
+      default: null,
     },
   },
   {
@@ -71,31 +76,28 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) return ;
+userSchema.pre("save", async function () {
+    if (!this.isModified("password")) return;
 
-  this.password = await bcrypt.hash(this.password, 10);
-
-  
+    this.password = await bcrypt.hash(this.password, 10);
 });
 
 userSchema.methods.isPasswordCorrect = async function (password) {
-  return await bcrypt.compare(password, this.password);
+    return bcrypt.compare(password,this.password);
 };
 
 userSchema.methods.generateAccessToken = function () {
   return jwt.sign(
     {
       _id: this._id,
+      email: this.email,
       role: this.role,
     },
     process.env.JWT_SECRET,
     {
-      expiresIn: process.env.JWT_EXPIRES_IN,
+      expiresIn: process.env.JWT_EXPIRES_IN || "7d",
     }
   );
 };
 
-const User = mongoose.model("User", userSchema);
-
-module.exports = User;
+module.exports = mongoose.model("User", userSchema);

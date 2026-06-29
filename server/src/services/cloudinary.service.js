@@ -1,14 +1,32 @@
+const fs = require("fs");
 const cloudinary = require("../config/cloudinary");
 
-const uploadOnCloudinary = async (filePath) => {
+/*
+|--------------------------------------------------------------------------
+| Upload Image
+|--------------------------------------------------------------------------
+*/
+
+const uploadOnCloudinary = async (localFilePath) => {
   try {
-    const response = await cloudinary.uploader.upload(filePath, {
-      folder: "civic-ai",
+    if (!localFilePath) return null;
+
+    const response = await cloudinary.uploader.upload(localFilePath, {
+      folder: "CivicAI",
+      resource_type: "image",
     });
+
+    // Delete local temp file
+    fs.unlinkSync(localFilePath);
 
     return response;
   } catch (error) {
-    console.log(error);
+    if (localFilePath && fs.existsSync(localFilePath)) {
+      fs.unlinkSync(localFilePath);
+    }
+
+    console.error("Cloudinary Upload Error:", error.message);
+
     return null;
   }
 };

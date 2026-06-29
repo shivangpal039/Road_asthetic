@@ -1,5 +1,11 @@
 import api from "./axios";
 
+/*
+|--------------------------------------------------------------------------
+| Dashboard APIs
+|--------------------------------------------------------------------------
+*/
+
 export const getDashboard = () => {
-    return api.get("/dashboard");
+  return api.get("/dashboard");
 };

@@ -2,9 +2,15 @@ const Issue = require("../models/issue.model");
 const asyncHandler = require("../utils/asyncHandler");
 const ApiResponse = require("../utils/ApiResponse");
 const ApiError = require("../utils/ApiError");
+
 const { uploadOnCloudinary } = require("../services/cloudinary.service");
 const { analyzeIssue } = require("../services/gemini.service");
-const aiResult = await analyzeIssue(title, description);
+
+/*
+|--------------------------------------------------------------------------
+| Report New Issue
+|--------------------------------------------------------------------------
+*/
 
 const reportIssue = asyncHandler(async (req, res) => {
   const {
@@ -22,140 +28,281 @@ const reportIssue = asyncHandler(async (req, res) => {
 
   let imageUrl = "";
 
-if (req.file) {
-  const uploaded = await uploadOnCloudinary(req.file.path);
+  if (req.file) {
+    const uploaded = await uploadOnCloudinary(req.file.path);
 
-  imageUrl = uploaded.secure_url;
-}
+    if (uploaded) {
+      imageUrl = uploaded.secure_url;
+    }
+  }
+
+  let aiResult = {
+    category: category || "Other",
+    severity: "Low",
+    department: "Municipal Office",
+    summary: "",
+  };
+
+  try {
+    aiResult = await analyzeIssue(title, description);
+  } catch (error) {
+    console.log("Gemini Error:", error.message);
+  }
 
   const issue = await Issue.create({
-  title,
-  description,
-  category,
-  reportedBy: req.user._id,
+    title,
+    description,
 
-  images: imageUrl ? [imageUrl] : [],
+    category: aiResult.category || category || "Other",
 
-  location: {
-    latitude,
-    longitude,
-    address,
-  },
+    reportedBy: req.user._id,
 
+    images: imageUrl ? [imageUrl] : [],
 
-  aiCategory: aiResult.category,
-  aiSeverity: aiResult.severity,
-  department: aiResult.department,
-  summary: aiResult.summary,
-});
-global.io.emit("issueReported", issue);
-global.io.emit("issueVerified", issue);
-global.io.emit("issueVerified", issue);
+    location: {
+      latitude,
+      longitude,
+      address,
+    },
 
-    let aiResult = {
-  category: "Other",
-  severity: "Low",
-  department: "Municipal Office",
-  summary: "",
-};
+    aiCategory: aiResult.category,
+    aiSeverity: aiResult.severity,
+    department: aiResult.department,
+    summary: aiResult.summary,
+  });
 
-try {
-  aiResult = await analyzeIssue(title, description);
-} catch (error) {
-  console.error("Gemini analysis failed:", error.message);
-}
+  if (global.io) {
+    global.io.emit("issueReported", issue);
+  }
 
   return res.status(201).json(
-    new ApiResponse(201, issue, "Issue reported successfully")
+    new ApiResponse(
+      201,
+      issue,
+      "Issue reported successfully"
+    )
   );
 });
+
+/*
+|--------------------------------------------------------------------------
+| Get All Issues
+|--------------------------------------------------------------------------
+*/
 
 const getAllIssues = asyncHandler(async (req, res) => {
+  const page = Number(req.query.page) || 1;
+  const limit = Number(req.query.limit) || 10;
+
+  const skip = (page - 1) * limit;
+
+  const totalIssues = await Issue.countDocuments();
+
   const issues = await Issue.find()
-    .populate("reportedBy", "username email")
-    .sort({ createdAt: -1 });
+    .populate("reportedBy", "username fullName avatar")
+    .sort({ createdAt: -1 })
+    .skip(skip)
+    .limit(limit);
 
   return res.status(200).json(
-    new ApiResponse(200, issues, "Issues fetched successfully")
+    new ApiResponse(
+      200,
+      {
+        totalIssues,
+        currentPage: page,
+        totalPages: Math.ceil(totalIssues / limit),
+        issues,
+      },
+      "Issues fetched successfully"
+    )
   );
 });
+
+/*
+|--------------------------------------------------------------------------
+| Get Single Issue
+|--------------------------------------------------------------------------
+*/
 
 const getIssueById = asyncHandler(async (req, res) => {
   const issue = await Issue.findById(req.params.id)
-    .populate("reportedBy", "username email")
-    .populate("verifiedBy", "username email");
+    .populate("reportedBy", "username fullName avatar")
+    .populate("verifiedBy", "username fullName");
 
   if (!issue) {
     throw new ApiError(404, "Issue not found");
   }
 
-  return res.status(200).json(
-    new ApiResponse(200, issue, "Issue fetched successfully")
-  );
+  return res.status(
+    200
+  ).json(new ApiResponse(200, issue, "Issue fetched successfully"));
 });
+
+/*
+|--------------------------------------------------------------------------
+| Verify Issue
+|--------------------------------------------------------------------------
+*/
 
 const verifyIssue = asyncHandler(async (req, res) => {
+  const issue = await Issue.findById(req.params.id);
 
-    const issue = await Issue.findById(req.params.id);
+  if (!issue) {
+    throw new ApiError(404, "Issue not found");
+  }
 
-    if(!issue){
-        throw new ApiError(404,"Issue not found");
-    }
+  const alreadyVerified = issue.verifiedUsers.some(
+    (userId) => userId.toString() === req.user._id.toString()
+  );
 
-    if(issue.verifiedUsers.includes(req.user._id)){
-        throw new ApiError(400,"Already verified");
-    }
+  if (alreadyVerified) {
+    throw new ApiError(400, "You already verified this issue");
+  }
 
-    issue.verifiedUsers.push(req.user._id);
+  issue.verifiedUsers.push(req.user._id);
 
-    issue.verificationCount = issue.verifiedUsers.length;
+  issue.verificationCount = issue.verifiedUsers.length;
 
-    if(issue.verificationCount >= 5){
-        issue.status = "Verified";
-    }
+  if (issue.verificationCount >= 5) {
+    issue.status = "Verified";
+    issue.verifiedBy = req.user._id;
+  }
 
-    await issue.save();
+  await issue.save();
 
-    return res.status(200).json(
-        new ApiResponse(
-            200,
-            issue,
-            "Issue verified successfully"
-        )
-    );
+  if (global.io) {
+    global.io.emit("issueVerified", issue);
+  }
 
+  return res.status(
+    200
+  ).json(new ApiResponse(200, issue, "Issue verified successfully"));
 });
 
-const upvoteIssue = asyncHandler(async(req,res)=>{
+/*
+|--------------------------------------------------------------------------
+| Upvote Issue
+|--------------------------------------------------------------------------
+*/
 
-    const issue = await Issue.findById(req.params.id);
+const upvoteIssue = asyncHandler(async (req, res) => {
+  const issue = await Issue.findById(req.params.id);
 
-    if(!issue){
-        throw new ApiError(404,"Issue not found");
-    }
+  if (!issue) {
+    throw new ApiError(404, "Issue not found");
+  }
 
-    if(issue.upvotes.includes(req.user._id)){
-        throw new ApiError(400,"Already upvoted");
-    }
+  const alreadyUpvoted = issue.upvotes.some(
+    (userId) => userId.toString() === req.user._id.toString()
+  );
 
-    issue.upvotes.push(req.user._id);
+  if (alreadyUpvoted) {
+    throw new ApiError(400, "Already upvoted");
+  }
 
-    await issue.save();
+  issue.upvotes.push(req.user._id);
 
-    return res.status(200).json(
-        new ApiResponse(
-            200,
-            issue,
-            "Issue Upvoted Successfully"
-        )
-    );
+  await issue.save();
 
+  if (global.io) {
+    global.io.emit("issueUpvoted", issue);
+  }
+
+  return res
+    .status(200)
+    .json(new ApiResponse(200, issue, "Issue upvoted successfully"));
 });
+
+/*
+|--------------------------------------------------------------------------
+| Update Issue Status
+|--------------------------------------------------------------------------
+*/
+
+const updateIssueStatus = asyncHandler(async (req, res) => {
+  const { status } = req.body;
+
+  const allowedStatus = [
+    "Reported",
+    "Verified",
+    "In Progress",
+    "Resolved",
+    "Rejected",
+  ];
+
+  if (!allowedStatus.includes(status)) {
+    throw new ApiError(400, "Invalid status");
+  }
+
+  const issue = await Issue.findById(req.params.id);
+
+  if (!issue) {
+    throw new ApiError(404, "Issue not found");
+  }
+
+  issue.status = status;
+
+  if (status === "Resolved") {
+    issue.resolvedAt = new Date();
+  }
+
+  await issue.save();
+
+  if (global.io) {
+    global.io.emit("statusUpdated", issue);
+  }
+
+  return res.status(
+    200
+  ).json(new ApiResponse(200, issue, "Status updated successfully"));
+});
+
+/*
+|--------------------------------------------------------------------------
+| Delete Issue
+|--------------------------------------------------------------------------
+*/
+
+const deleteIssue = asyncHandler(async (req, res) => {
+  const issue = await Issue.findById(req.params.id);
+
+  if (!issue) {
+    throw new ApiError(404, "Issue not found");
+  }
+
+  if (
+    issue.reportedBy.toString() !== req.user._id.toString() &&
+    req.user.role !== "admin"
+  ) {
+    throw new ApiError(
+      403,
+      "You are not authorized to delete this issue"
+    );
+  }
+
+  await Issue.findByIdAndDelete(req.params.id);
+
+  if (global.io) {
+    global.io.emit("issueDeleted", req.params.id);
+  }
+
+  return res
+    .status(200)
+    .json(new ApiResponse(200, {}, "Issue deleted successfully"));
+});
+
+/*
+|--------------------------------------------------------------------------
+| Exports
+|--------------------------------------------------------------------------
+*/
 
 module.exports = {
-    reportIssue,
-    getAllIssues,
-    getIssueById,
-    verifyIssue,
-    upvoteIssue
+  reportIssue,
+  getAllIssues,
+  getIssueById,
+  verifyIssue,
+  upvoteIssue,
+  updateIssueStatus,
+  deleteIssue,
 };

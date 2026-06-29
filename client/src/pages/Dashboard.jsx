@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import DashboardLayout from "../layouts/DashboardLayout";
+import DashboardLayout from "../layout/DashboardLayout.jsx";
 import DashboardCard from "../components/DashboardCard";
 import { getDashboard } from "../api/dashboard";
 import Analytics from "../components/Analytics";

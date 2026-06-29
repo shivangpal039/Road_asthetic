@@ -1,10 +1,16 @@
-const User = require("../models/user.model.js");
-const asyncHandler = require("../utils/asyncHandler.js");
-const ApiError = require("../utils/ApiError.js");
-const ApiResponse = require("../utils/ApiResponse.js");
+const User = require("../models/user.model");
+const asyncHandler = require("../utils/asyncHandler");
+const ApiError = require("../utils/ApiError");
+const ApiResponse = require("../utils/ApiResponse");
+
+/*
+|--------------------------------------------------------------------------
+| Register User
+|--------------------------------------------------------------------------
+*/
 
 const registerUser = asyncHandler(async (req, res) => {
-  const { username, email, password, fullName, mobile } = req.body;
+  let { username, email, password, fullName, mobile } = req.body;
 
   if (
     !username ||
@@ -17,8 +23,15 @@ const registerUser = asyncHandler(async (req, res) => {
     throw new ApiError(400, "All fields are required");
   }
 
+  username = username.trim().toLowerCase();
+  email = email.trim().toLowerCase();
+
   const existingUser = await User.findOne({
-    $or: [{ email }, { username }, { mobile }],
+    $or: [
+      { username },
+      { email },
+      { mobile }
+    ]
   });
 
   if (existingUser) {
@@ -29,8 +42,8 @@ const registerUser = asyncHandler(async (req, res) => {
     username,
     email,
     password,
-    mobile,
     fullName,
+    mobile,
   });
 
   const createdUser = await User.findById(user._id).select("-password");
@@ -44,6 +57,12 @@ const registerUser = asyncHandler(async (req, res) => {
   );
 });
 
+/*
+|--------------------------------------------------------------------------
+| Login User
+|--------------------------------------------------------------------------
+*/
+
 const loginUser = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
@@ -51,24 +70,22 @@ const loginUser = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Email and Password are required");
   }
 
-  // Find user
-  const user = await User.findOne({ email });
+    const user = await User.findOne({
+        $or:[{username},{email}]
+    });
 
   if (!user) {
     throw new ApiError(404, "User not found");
   }
 
-  // Compare password
   const isPasswordValid = await user.isPasswordCorrect(password);
 
   if (!isPasswordValid) {
     throw new ApiError(401, "Invalid credentials");
   }
 
-  // Generate token
   const accessToken = user.generateAccessToken();
 
-  // Remove password
   const loggedInUser = await User.findById(user._id).select("-password");
 
   return res.status(200).json(
@@ -83,7 +100,121 @@ const loginUser = asyncHandler(async (req, res) => {
   );
 });
 
+/*
+|--------------------------------------------------------------------------
+| Get Current User
+|--------------------------------------------------------------------------
+*/
+
+const getCurrentUser = asyncHandler(async (req, res) => {
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      req.user,
+      "Current user fetched successfully"
+    )
+  );
+});
+
+/*
+|--------------------------------------------------------------------------
+| Logout User
+|--------------------------------------------------------------------------
+*/
+
+const logoutUser = asyncHandler(async (req, res) => {
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      {},
+      "Logout successful"
+    )
+  );
+});
+
+/*
+|--------------------------------------------------------------------------
+| Update Profile
+|--------------------------------------------------------------------------
+*/
+
+const updateProfile = asyncHandler(async (req, res) => {
+  const { firstName, lastName, mobile } = req.body;
+
+  const user = await User.findById(req.user._id);
+
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+
+  if (firstName) {
+    user.fullName.firstName = firstName;
+  }
+
+  if (lastName) {
+    user.fullName.lastName = lastName;
+  }
+
+  if (mobile) {
+    user.mobile = mobile;
+  }
+
+  await user.save();
+
+  const updatedUser = await User.findById(user._id).select("-password");
+
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      updatedUser,
+      "Profile updated successfully"
+    )
+  );
+});
+
+/*
+|--------------------------------------------------------------------------
+| Change Password
+|--------------------------------------------------------------------------
+*/
+
+const changePassword = asyncHandler(async (req, res) => {
+  const { oldPassword, newPassword } = req.body;
+
+  if (!oldPassword || !newPassword) {
+    throw new ApiError(400, "Both passwords are required");
+  }
+
+  const user = await User.findById(req.user._id);
+
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+
+  const isPasswordCorrect = await user.isPasswordCorrect(oldPassword);
+
+  if (!isPasswordCorrect) {
+    throw new ApiError(400, "Old password is incorrect");
+  }
+
+  user.password = newPassword;
+
+  await user.save();
+
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      {},
+      "Password changed successfully"
+    )
+  );
+});
+
 module.exports = {
   registerUser,
   loginUser,
+  getCurrentUser,
+  logoutUser,
+  updateProfile,
+  changePassword,
 };

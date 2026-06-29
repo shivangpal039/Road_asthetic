@@ -4,9 +4,28 @@ const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
 });
 
+const allowedCategories = [
+  "Pothole",
+  "Garbage",
+  "Street Light",
+  "Water Leakage",
+  "Road Damage",
+  "Other",
+];
+
+const allowedSeverity = [
+  "Low",
+  "Medium",
+  "High",
+  "Critical",
+];
+
 const analyzeIssue = async (title, description) => {
-  const prompt = `
-Analyze the following civic issue.
+  try {
+    const prompt = `
+You are an AI assistant for a Smart Civic Issue Reporting System.
+
+Analyze the following issue.
 
 Title:
 ${title}
@@ -14,7 +33,7 @@ ${title}
 Description:
 ${description}
 
-Return ONLY valid JSON in this format:
+Return ONLY valid JSON.
 
 {
   "category":"",
@@ -23,11 +42,11 @@ Return ONLY valid JSON in this format:
   "summary":""
 }
 
-Possible Categories:
+Categories:
 - Pothole
 - Garbage
-- Water Leakage
 - Street Light
+- Water Leakage
 - Road Damage
 - Other
 
@@ -36,19 +55,49 @@ Severity:
 - Medium
 - High
 - Critical
+
+Department examples:
+- Municipal Office
+- Water Department
+- Electricity Department
+- Public Works Department
+
+Summary should be under 25 words.
 `;
 
-  const response = await ai.models.generateContent({
-    model: "gemini-2.5-flash",
-    contents: prompt,
-  });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: prompt,
+    });
 
-  let text = response.text.trim();
+    let text = response.text;
 
-  // Remove Markdown code fences if present
-  text = text.replace(/```json|```/g, "").trim();
+    text = text
+      .replace(/```json/g, "")
+      .replace(/```/g, "")
+      .trim();
 
-  return JSON.parse(text);
+    const result = JSON.parse(text);
+
+    if (!allowedCategories.includes(result.category)) {
+      result.category = "Other";
+    }
+
+    if (!allowedSeverity.includes(result.severity)) {
+      result.severity = "Low";
+    }
+
+    return result;
+  } catch (error) {
+    console.error("Gemini Error:", error.message);
+
+    return {
+      category: "Other",
+      severity: "Low",
+      department: "Municipal Office",
+      summary: "AI analysis unavailable.",
+    };
+  }
 };
 
 module.exports = {

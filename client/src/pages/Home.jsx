@@ -1,67 +1,55 @@
-import { useEffect, useState } from "react";
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
-import { getAllIssues } from "../api/issue";
+import Navbar from "../components/Navbar";
+import Map from "../components/Map";
+import { useNavigate } from "react-router-dom";
 
 function Home() {
-
-  const [issues, setIssues] = useState([]);
-
-  useEffect(() => {
-    async function fetchData() {
-
-      const res = await getAllIssues();
-
-      setIssues(res.data.data);
-
-    }
-
-    fetchData();
-
-  }, []);
+  const navigate = useNavigate();
 
   return (
-    <MapContainer
-      center={[28.6139,77.2090]}
-      zoom={12}
-      style={{
-        height:"100vh",
-        width:"100%"
-      }}
-    >
+    <>
+      <Navbar />
 
-      <TileLayer
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
+      <div style={styles.hero}>
+        <h1>Road Aesthetic System</h1>
+        <p>Report issues, track problems, improve your city</p>
 
-      {
-        issues.map((issue)=>(
-          <Marker
-            key={issue._id}
-            position={[
-              issue.location.latitude,
-              issue.location.longitude
-            ]}
-          >
+        <button
+          style={styles.btn}
+          onClick={() => navigate("/login")}
+        >
+          Get Started
+        </button>
+      </div>
 
-            <Popup>
-
-              <h2>{issue.title}</h2>
-
-              <p>{issue.status}</p>
-
-              <img
-                src={issue.images[0]}
-                width="200"
-              />
-
-            </Popup>
-
-          </Marker>
-        ))
-      }
-
-    </MapContainer>
+      <div style={styles.section}>
+        <h2>Live Issue Map</h2>
+        <Map />
+      </div>
+    </>
   );
 }
+
+const styles = {
+  hero: {
+    height: "60vh",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "center",
+    alignItems: "center",
+    textAlign: "center",
+    background: "#f5f5f5",
+  },
+  btn: {
+    padding: "10px 20px",
+    marginTop: "10px",
+    cursor: "pointer",
+    background: "black",
+    color: "white",
+    border: "none",
+  },
+  section: {
+    padding: "20px",
+  },
+};
 
 export default Home;

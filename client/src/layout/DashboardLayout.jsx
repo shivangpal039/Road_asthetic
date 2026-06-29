@@ -1,38 +1,20 @@
-import DashboardLayout from "../layouts/DashboardLayout";
-import DashboardCard from "../components/DashboardCard";
-import Analytics from "../components/Analytics";
+import Sidebar from "../components/Sidebar";
+import Navbar from "../components/Navbar";
 
-function Dashboard() {
-
+function DashboardLayout({ children }) {
   return (
-    <DashboardLayout>
+    <div className="flex min-h-screen bg-gray-100">
+      <Sidebar />
 
-      <div className="grid grid-cols-4 gap-6">
+      <div className="flex-1">
+        <Navbar />
 
-        <DashboardCard
-          title="Total Issues"
-          value="0"
-        />
-
-        <DashboardCard
-          title="Resolved"
-          value="0"
-        />
-
-        <DashboardCard
-          title="Pending"
-          value="0"
-        />
-
-        <DashboardCard
-          title="Critical"
-          value="0"
-        />
-
+        <div className="p-6">
+          {children}
+        </div>
       </div>
-
-    </DashboardLayout>
+    </div>
   );
 }
 
-export default Dashboard;
+export default DashboardLayout;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { reportIssue } from "../api/issue";
-import DashboardLayout from "../layouts/DashboardLayout";
+import DashboardLayout from "../layout/DashboardLayout";
 import toast from "react-hot-toast";
 
 function ReportIssue() {

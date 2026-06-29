@@ -6,11 +6,15 @@ const issueSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      minlength: 5,
+      maxlength: 120,
     },
 
     description: {
       type: String,
       required: true,
+      minlength: 15,
+      maxlength: 1000,
     },
 
     category: {
@@ -26,16 +30,26 @@ const issueSchema = new mongoose.Schema(
       default: "Other",
     },
 
-    images: [
-      {
-        type: String,
-      },
-    ],
+    images: {
+      type: [String],
+      default: [],
+    },
 
     location: {
-      latitude: Number,
-      longitude: Number,
-      address: String,
+      latitude: {
+        type: Number,
+        required: true,
+      },
+
+      longitude: {
+        type: Number,
+        required: true,
+      },
+
+      address: {
+        type: String,
+        default: "",
+      },
     },
 
     status: {
@@ -62,12 +76,30 @@ const issueSchema = new mongoose.Schema(
       default: null,
     },
 
-    upvotes: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-      },
-    ],
+    upvotes: {
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+      ],
+      default: [],
+    },
+
+    verifiedUsers: {
+      type: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+      ],
+      default: [],
+    },
+
+    verificationCount: {
+      type: Number,
+      default: 0,
+    },
 
     aiCategory: {
       type: String,
@@ -79,31 +111,41 @@ const issueSchema = new mongoose.Schema(
       enum: ["Low", "Medium", "High", "Critical"],
       default: "Low",
     },
+
+    aiConfidence: {
+      type: Number,
+      default: 0,
+    },
+
     department: {
-    type: String,
-    default: "",
+      type: String,
+      default: "",
     },
 
     summary: {
-    type: String,
-    default: "",
+      type: String,
+      default: "",
     },
-    verifiedUsers: [
-  {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
-  },
-],
 
-verificationCount: {
-  type: Number,
-  default: 0,
-},
+    priority: {
+      type: String,
+      enum: ["Normal", "Urgent"],
+      default: "Normal",
+    },
 
+    resolvedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
   }
 );
+
+issueSchema.index({ status: 1 });
+issueSchema.index({ category: 1 });
+issueSchema.index({ reportedBy: 1 });
+issueSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("Issue", issueSchema);
